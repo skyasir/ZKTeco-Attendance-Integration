@@ -1,9 +1,10 @@
 [project]
 name = "zkteco_checkins_sync"
 authors = [
-    { name = "osama.ahmed@deliverydevs.com", email = "osama.ahmed@deliverydevs.com"}
+    { name = "Yasir Shaikh", email = "erp.yasirshaikh@gmail.com" },
+    { name = "osama.ahmed@deliverydevs.com", email = "osama.ahmed@deliverydevs.com" },
 ]
-description = "This app pulls transactions from device and creates Employee Checkin records."
+description = "Pulls ZKTeco punches into Employee Checkin and re-marks auto attendance when check-ins arrive late"
 requires-python = ">=3.10"
 readme = "README.md"
 dynamic = ["version"]
@@ -18,3 +19,7 @@ build-backend = "flit_core.buildapi"
 # These dependencies are only installed when developer mode is enabled
 [tool.bench.dev-dependencies]
 # package_name = "~=1.1.0"
+
+[tool.bench.frappe-dependencies]
+frappe = ">=15.0.0,<17.0.0"
+hrms = ">=15.0.0,<17.0.0"

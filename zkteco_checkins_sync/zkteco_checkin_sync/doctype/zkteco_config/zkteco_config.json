@@ -19,10 +19,25 @@
   "seconds",
   "column_break_erpv",
   "test_connection",
+  "date_range_section",
+  "start_date",
+  "end_date",
+  "filter_by_employee",
+  "employee",
+  "filter_by_shift_type",
+  "shift_type",
+  "column_break_date",
+  "manual_pull_range",
+  "retry_mechanism_section",
+  "enable_retry_on_failure",
+  "max_retry_attempts",
+  "retry_interval_seconds",
   "sync_status_section",
   "last_sync",
   "column_break_sync",
-  "total_synced_records"
+  "total_synced_records",
+  "last_sync_status",
+  "failed_sync_attempts"
  ],
  "fields": [
   {
@@ -114,6 +129,97 @@
   {
    "collapsible": 1,
    "depends_on": "eval: doc.enable_sync === 1;",
+   "fieldname": "date_range_section",
+   "fieldtype": "Section Break",
+   "label": "Date Range Filtering"
+  },
+  {
+   "description": "Start date for pulling transactions (leave empty to use last sync time)",
+   "fieldname": "start_date",
+   "fieldtype": "Date",
+   "label": "Start Date"
+  },
+  {
+   "description": "End date for pulling transactions (leave empty to use today)",
+   "fieldname": "end_date",
+   "fieldtype": "Date",
+   "label": "End Date"
+  },
+  {
+   "default": "0",
+   "description": "Pull check-ins of one particular employee only",
+   "fieldname": "filter_by_employee",
+   "fieldtype": "Check",
+   "label": "Pull for Particular Employee"
+  },
+  {
+   "depends_on": "eval:doc.filter_by_employee",
+   "fieldname": "employee",
+   "fieldtype": "Link",
+   "label": "Employee",
+   "mandatory_depends_on": "eval:doc.filter_by_employee",
+   "options": "Employee"
+  },
+  {
+   "default": "0",
+   "description": "Pull check-ins of employees assigned to one particular shift type only",
+   "fieldname": "filter_by_shift_type",
+   "fieldtype": "Check",
+   "label": "Pull for Particular Shift Type"
+  },
+  {
+   "depends_on": "eval:doc.filter_by_shift_type",
+   "fieldname": "shift_type",
+   "fieldtype": "Link",
+   "label": "Shift Type",
+   "mandatory_depends_on": "eval:doc.filter_by_shift_type",
+   "options": "Shift Type"
+  },
+  {
+   "fieldname": "column_break_date",
+   "fieldtype": "Column Break"
+  },
+  {
+   "depends_on": "eval:doc.server_ip && doc.server_port && doc.token && doc.start_date && doc.end_date",
+   "fieldname": "manual_pull_range",
+   "fieldtype": "Button",
+   "label": "Pull Transactions in Range"
+  },
+  {
+   "collapsible": 1,
+   "depends_on": "eval: doc.enable_sync === 1;",
+   "fieldname": "retry_mechanism_section",
+   "fieldtype": "Section Break",
+   "label": "Retry Mechanism (Device Unavailability)"
+  },
+  {
+   "default": "1",
+   "description": "Enable automatic retry when device connection fails",
+   "fieldname": "enable_retry_on_failure",
+   "fieldtype": "Check",
+   "label": "Enable Retry on Failure"
+  },
+  {
+   "default": "3",
+   "depends_on": "eval: doc.enable_retry_on_failure === 1;",
+   "description": "Number of retry attempts before giving up",
+   "fieldname": "max_retry_attempts",
+   "fieldtype": "Int",
+   "label": "Max Retry Attempts",
+   "mandatory_depends_on": "eval: doc.enable_retry_on_failure === 1;"
+  },
+  {
+   "default": "60",
+   "depends_on": "eval: doc.enable_retry_on_failure === 1;",
+   "description": "Wait time between retry attempts (in seconds)",
+   "fieldname": "retry_interval_seconds",
+   "fieldtype": "Int",
+   "label": "Retry Interval (seconds)",
+   "mandatory_depends_on": "eval: doc.enable_retry_on_failure === 1;"
+  },
+  {
+   "collapsible": 1,
+   "depends_on": "eval: doc.enable_sync === 1;",
    "fieldname": "sync_status_section",
    "fieldtype": "Section Break",
    "label": "Sync Status & Statistics"
@@ -133,6 +239,20 @@
    "fieldname": "total_synced_records",
    "fieldtype": "Int",
    "label": "Total Synced Records",
+   "read_only": 1
+  },
+  {
+   "fieldname": "last_sync_status",
+   "fieldtype": "Select",
+   "label": "Last Sync Status",
+   "options": "Success\nPartial\nFailed\nRetrying",
+   "read_only": 1
+  },
+  {
+   "default": "0",
+   "fieldname": "failed_sync_attempts",
+   "fieldtype": "Int",
+   "label": "Failed Sync Attempts",
    "read_only": 1
   }
  ],

@@ -1,14 +1,19 @@
+from . import __version__ as app_version  # noqa: F401
+
 app_name = "zkteco_checkins_sync"
 app_title = "ZKTeco Checkin Sync"
-app_publisher = "osama.ahmed@deliverydevs.com"
-app_description = "This app pulls transactions from device and creates Employee Checkin records."
-app_email = "osama.ahmed@deliverydevs.com"
+app_publisher = "Yasir Shaikh"
+app_description = (
+	"Pulls punches from ZKTeco / ZKBio Time devices into Employee Checkin, and re-marks "
+	"auto attendance when those check-ins arrive late for a day already marked Absent."
+)
+app_email = "erp.yasirshaikh@gmail.com"
 app_license = "mit"
 
 # Apps
 # ------------------
 
-# required_apps = []
+required_apps = ["hrms"]
 
 # Each item in the list will be shown as an app in the apps page
 # add_to_apps_screen = [
@@ -43,7 +48,11 @@ app_license = "mit"
 # page_js = {"page" : "public/js/file.js"}
 
 # include js in doctype views
-# doctype_js = {"doctype" : "public/js/doctype.js"}
+# Reconcile Late Check-ins button and dialog (Attendance Reconciliation module)
+doctype_js = {
+	"Shift Type": "public/js/reconcile.js",
+	"HR Settings": "public/js/reconcile.js",
+}
 # doctype_list_js = {"doctype" : "public/js/doctype_list.js"}
 # doctype_tree_js = {"doctype" : "public/js/doctype_tree.js"}
 # doctype_calendar_js = {"doctype" : "public/js/doctype_calendar.js"}
@@ -83,7 +92,8 @@ app_license = "mit"
 # ------------
 
 # before_install = "zkteco_checkins_sync.install.before_install"
-# after_install = "zkteco_checkins_sync.install.after_install"
+after_install = "zkteco_checkins_sync.install.after_install"
+after_migrate = "zkteco_checkins_sync.install.after_migrate"
 
 # Uninstallation
 # ------------
@@ -137,13 +147,30 @@ app_license = "mit"
 # ---------------
 # Hook on document methods and events
 
-# doc_events = {
-# 	"*": {
-# 		"on_update": "method",
-# 		"on_cancel": "method",
-# 		"on_trash": "method"
-# 	}
-# }
+# Attendance Reconciliation: when a late check-in is saved with a shift, cancel the
+# auto-marked Absent for that day so the next auto attendance run re-marks it.
+doc_events = {
+	"Employee Checkin": {
+		"on_update": "zkteco_checkins_sync.attendance_reconciliation.reconcile.reconcile_late_checkin",
+	},
+}
+
+# HR Settings checkbox and button for Attendance Reconciliation
+fixtures = [
+	{
+		"doctype": "Custom Field",
+		"filters": [
+			[
+				"name",
+				"in",
+				[
+					"HR Settings-reconcile_attendance_with_late_checkins",
+					"HR Settings-reconcile_late_checkins_now",
+				],
+			]
+		],
+	},
+]
 
 # Scheduled Tasks - Dynamic ZKTeco Sync
 # ---------------
@@ -212,7 +239,16 @@ def get_scheduler_events():
                     "zkteco_checkins_sync.zkteco_checkin_sync.doctype.zkteco_config.zkteco_config.sync_zkteco_transactions"
                 ]
             }
-        
+
+        # Daily full re-pull at ~00:00 as a backfill safety net (dedups, so it
+        # only adds punches that are missing). Merge it into whichever schedule
+        # was chosen above without clobbering an existing "cron" block.
+        daily_resync = "zkteco_checkins_sync.zkteco_checkin_sync.doctype.zkteco_config.zkteco_config.daily_full_resync"
+        midday_resync = "zkteco_checkins_sync.zkteco_checkin_sync.doctype.zkteco_config.zkteco_config.midday_resync"
+        cron_block = sync_schedule.setdefault("cron", {})
+        cron_block.setdefault("0 0 * * *", []).append(daily_resync)
+        cron_block.setdefault("0 14 * * *", []).append(midday_resync)
+
         return sync_schedule
         
     except Exception as e:
@@ -230,7 +266,15 @@ if not scheduler_events:
         ],
         "hourly": [
             "zkteco_checkins_sync.zkteco_checkin_sync.doctype.zkteco_config.zkteco_config.sync_zkteco_transactions"
-        ]
+        ],
+        "cron": {
+            "0 0 * * *": [
+                "zkteco_checkins_sync.zkteco_checkin_sync.doctype.zkteco_config.zkteco_config.daily_full_resync"
+            ],
+            "0 14 * * *": [
+                "zkteco_checkins_sync.zkteco_checkin_sync.doctype.zkteco_config.zkteco_config.midday_resync"
+            ]
+        }
     }
 
 # Testing
