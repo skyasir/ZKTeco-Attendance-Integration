@@ -1,4 +1,4 @@
-# Copyright (c) 2025, osama.ahmed@deliverydevs.com and Contributors
+# Copyright (c) 2026, Yasir Shaikh and Contributors
 # See license.txt
 
 # import frappe
