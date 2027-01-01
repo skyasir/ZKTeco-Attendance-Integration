@@ -102,46 +102,95 @@ frappe.ui.form.on("ZKTeco Config", {
     },
 
     manual_pull_range(frm) {
-        if (!frm.doc.start_date || !frm.doc.end_date) {
-            frappe.show_alert({
-                message: __('❌ Please select both Start Date and End Date'),
-                indicator: 'red'
-            });
-            return;
-        }
-
-        frappe.call({
-            method: "zkteco_checkins_sync.zkteco_checkin_sync.doctype.zkteco_config.zkteco_config.manual_pull_by_date_range",
-            freeze: true,
-            freeze_message: __("Pulling transactions for date range...")
-        }).then((r) => {
-            const result = r.message || {};
-            if (result.success) {
-                frappe.msgprint({
-                    title: __("Date Range Pull Completed"),
-                    message: `✅ <strong>Success!</strong><br>
-                             📊 Processed: ${result.processed || 0}<br>
-                             ⏭️ Skipped (Already Synced): ${result.skipped || 0}<br>
-                             ❌ Errors: ${result.errors || 0}<br>
-                             📈 Total Transactions: ${result.total || 0}`,
-                    indicator: "green"
-                });
-                frm.reload_doc();
-            } else {
-                frappe.show_alert({
-                    message: __(`❌ Pull failed: ${result.message || 'Unknown error'}`),
-                    indicator: 'red'
-                });
-            }
-        }).catch((e) => {
-            frappe.msgprint({
-                title: __("Pull Error"),
-                message: `<pre style="white-space:pre-wrap; color: red;">${frappe.utils.escape_html(e.message || e)}</pre>`,
-                indicator: "red"
-            });
-        });
+        open_pull_range_dialog(frm);
     }
 });
+
+function open_pull_range_dialog(frm) {
+    const dialog = new frappe.ui.Dialog({
+        title: __("Pull Transactions in Range"),
+        fields: [
+            {
+                fieldtype: "HTML",
+                options: `<p class="text-muted small">${__(
+                    "Pulls every punch in the date range from the device and creates the missing Employee Checkins. Punches already synced are skipped, so it is safe to run again."
+                )}</p>`,
+            },
+            {
+                fieldname: "from_date",
+                fieldtype: "Date",
+                label: __("From Date"),
+                reqd: 1,
+                default: frappe.datetime.add_days(frappe.datetime.get_today(), -1),
+            },
+            {
+                fieldname: "to_date",
+                fieldtype: "Date",
+                label: __("To Date"),
+                reqd: 1,
+                default: frappe.datetime.get_today(),
+            },
+            {
+                fieldname: "employee",
+                fieldtype: "Link",
+                options: "Employee",
+                label: __("Employee"),
+                description: __("Leave empty for every employee."),
+                get_query: () => ({ filters: { status: "Active" } }),
+            },
+            {
+                fieldname: "shift_type",
+                fieldtype: "Link",
+                options: "Shift Type",
+                label: __("Shift Type"),
+                description: __(
+                    "Leave empty for every shift. Matched by the employee's latest submitted Shift Assignment."
+                ),
+            },
+        ],
+        primary_action_label: __("Pull"),
+        primary_action(values) {
+            if (values.from_date > values.to_date) {
+                frappe.msgprint(__("From Date cannot be after To Date."));
+                return;
+            }
+            dialog.hide();
+            frappe.call({
+                method: "zkteco_checkins_sync.zkteco_checkin_sync.doctype.zkteco_config.zkteco_config.manual_pull_by_date_range",
+                args: values,
+                freeze: true,
+                freeze_message: __("Pulling transactions for date range..."),
+            }).then((r) => {
+                const result = r.message || {};
+                if (result.success) {
+                    frappe.msgprint({
+                        title: __("Pull Transactions in Range"),
+                        message: `✅ <strong>${__("Success!")}</strong><br>
+                                 📊 ${__("Processed")}: ${result.processed || 0}<br>
+                                 ⏭️ ${__("Skipped (Already Synced)")}: ${result.skipped || 0}<br>
+                                 ❌ ${__("Errors")}: ${result.errors || 0}<br>
+                                 📈 ${__("Total Transactions")}: ${result.total || 0}`,
+                        indicator: "green",
+                    });
+                    frm.reload_doc();
+                } else {
+                    frappe.msgprint({
+                        title: __("Pull Transactions in Range"),
+                        message: frappe.utils.escape_html(result.message || __("Unknown error")),
+                        indicator: "orange",
+                    });
+                }
+            }).catch((e) => {
+                frappe.msgprint({
+                    title: __("Pull Error"),
+                    message: `<pre style="white-space:pre-wrap; color: red;">${frappe.utils.escape_html(e.message || e)}</pre>`,
+                    indicator: "red",
+                });
+            });
+        },
+    });
+    dialog.show();
+}
 
 function show_transaction_preview(transactions, total_count) {
     let html = `<div style="margin-bottom: 15px;">

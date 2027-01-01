@@ -132,16 +132,16 @@ value the device reports as `emp_code`.
 
 ## Pulling a date range
 
-Use this to backfill after an outage. Under **Date Range Filtering**:
+Use this to backfill after an outage. Click **Pull Transactions in Range** in ZKTeco
+Config (under Test Connection). A dialog asks for:
 
-1. Set **Start Date** and **End Date**.
-2. Optional: tick **Pull for Particular Employee** and pick the employee, or tick
-   **Pull for Particular Shift Type** and pick the shift type (matched by the employee's
-   latest submitted Shift Assignment).
-3. Click **Pull Transactions in Range**.
+- **From Date** and **To Date** (default: yesterday and today)
+- **Employee** (optional): pull only this employee's punches
+- **Shift Type** (optional): pull only employees on this shift, matched by their latest
+  submitted Shift Assignment
 
-The result shows how many punches were created, skipped as already present, and
-failed.
+Click **Pull**. The result shows how many punches were created, skipped as already
+present, and failed. Punches already synced are skipped, so it is safe to run again.
 
 ## Other actions
 
@@ -279,6 +279,7 @@ Attendance and to edit the Shift Types it covers.
 
 A typical recovery after an outage: **ZKTeco Config > Pull Transactions in Range** for
 the outage dates, then **HR Settings > Reconcile Late Check-ins** for the same dates.
+Both are dialogs that take a date range and an optional Employee.
 
 ## Not covered
 

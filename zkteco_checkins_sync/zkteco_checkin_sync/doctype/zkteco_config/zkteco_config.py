@@ -5,7 +5,7 @@ import frappe
 from frappe.model.document import Document
 from frappe import _
 import requests
-from frappe.utils import today, now_datetime, get_datetime, flt
+from frappe.utils import today, now_datetime, get_datetime, getdate, flt
 from datetime import datetime, timedelta
 import json
 import time
@@ -832,28 +832,33 @@ def manual_sync():
 
 
 @frappe.whitelist()
-def manual_pull_by_date_range():
+def manual_pull_by_date_range(from_date, to_date, employee=None, shift_type=None):
     """
     Manual pull transactions for a specific date range with pagination
     Useful for backfilling missed transactions when device was unavailable
+
+    Called from the "Pull Transactions in Range" dialog. `employee` and
+    `shift_type` are optional filters.
     """
+    frappe.has_permission("ZKTeco Config", "write", throw=True)
+
     try:
         cfg = frappe.get_single("ZKTeco Config")
-        
-        if not cfg.start_date or not cfg.end_date:
-            frappe.throw(_("Please specify both Start Date and End Date"))
-        
+
+        if not from_date or not to_date:
+            frappe.throw(_("Please specify both From Date and To Date"))
+
         if not cfg.token:
             frappe.throw(_("ZKTeco token not configured"))
-        
-        start_date = get_datetime(cfg.start_date)
-        end_date = get_datetime(cfg.end_date)
+
+        start_date = get_datetime(getdate(from_date))
+        end_date = get_datetime(getdate(to_date))
         
         # Add end of day to end_date
         end_date = end_date.replace(hour=23, minute=59, second=59)
         
         if start_date > end_date:
-            frappe.throw(_("Start Date cannot be after End Date"))
+            frappe.throw(_("From Date cannot be after To Date"))
         
         frappe.logger().info(f"Manual pull started for range: {start_date} to {end_date}")
         
@@ -865,13 +870,13 @@ def manual_pull_by_date_range():
             return {"success": False, "message": error_msg}
 
         # Optional filters: particular employee and/or particular shift type
-        if cfg.filter_by_employee and cfg.employee:
+        if employee:
             transactions = [
                 t for t in transactions
-                if find_employee_by_code(t.get('emp_code')) == cfg.employee
+                if find_employee_by_code(t.get('emp_code')) == employee
             ]
 
-        if cfg.filter_by_shift_type and cfg.shift_type:
+        if shift_type:
             shift_cache = {}
 
             def _employee_shift(employee):
@@ -891,7 +896,7 @@ def manual_pull_by_date_range():
             filtered = []
             for t in transactions:
                 emp = find_employee_by_code(t.get('emp_code'))
-                if emp and _employee_shift(emp) == cfg.shift_type:
+                if emp and _employee_shift(emp) == shift_type:
                     filtered.append(t)
             transactions = filtered
 
