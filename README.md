@@ -1,320 +1,334 @@
-# ZKTeco Checkin Sync - Installation & Setup Guide
+<p align="center">
+  <img src="assets/icon.svg" alt="ZKTeco Checkin Sync" height="96">
+</p>
+
+# ZKTeco Checkin Sync
+
+A Frappe HR app for biometric attendance. It does two jobs:
+
+1. **ZKTeco sync:** pulls punches from ZKTeco / ZKBio Time devices into
+   **Employee Checkin**.
+2. **Attendance Reconciliation:** when check-ins arrive late for a day that auto
+   attendance already marked **Absent**, it cancels that Absent so the day is
+   re-marked from the check-ins.
+
+The two parts work together. When a device goes offline, auto attendance keeps running
+and marks everyone Absent. When the device comes back, the sync backfills the missing
+punches, and reconciliation turns those Absents back into the right attendance. Nobody
+has to fix the records by hand.
+
+This app merges two earlier apps, [ZKTECHO-Attendance](https://github.com/Sandhuarsh/ZKTECHO-Attendance)
+(`zkteco_checkins_sync`) and
+[hrms_attendance_reconciliation](https://github.com/skyasir/hrms_attendance_reconciliation).
+If your site has either of them installed, see [Upgrading from the separate apps](#upgrading-from-the-separate-apps).
 
 ## Screenshots
 
-![ZKTeco Config: device credentials, server and sync frequency](docs/screenshots/zkteco-config.png)
-*ZKTeco Config: device credentials, server and sync frequency*
-
-![Employee Checkins created from the device](docs/screenshots/zkteco-checkins.png)
-*Employee Checkins created from the device*
-
 Recorded on a demo site with made-up data.
 
-## Overview
-This Frappe/ERPNext app automatically synchronizes employee check-in/check-out transactions from ZKTeco biometric devices with ERPNext Employee Checkin records.
+**ZKTeco Config:** device credentials, server and sync frequency
+![ZKTeco Config](docs/screenshots/zkteco-config.png)
+
+**Employee Checkins:** created from the device
+![Employee Checkins created from the device](docs/screenshots/zkteco-checkins.png)
+
+**Absent:** auto attendance marked Ravi Absent because his device had not synced
+![Auto attendance marked Ravi Absent](docs/screenshots/reconcile-1-absent.png)
+
+**Cancelled:** the late check-in arrives and the Absent is cancelled, with a comment saying why
+![The Absent is cancelled with a comment](docs/screenshots/reconcile-2-cancelled.png)
+
+**Re-marked:** the next auto attendance run marks him Present from the check-ins
+![Re-marked Present from the check-ins](docs/screenshots/reconcile-3-re-marked.png)
+
+## Install
+
+Works with Frappe / Frappe HR v15 and v16. Frappe HR (`hrms`) is required.
+
+```bash
+bench get-app https://github.com/skyasir/ZKTeco-Attendance-Integration
+bench --site <site> install-app zkteco_checkins_sync
+```
+
+---
+
+# Part 1: ZKTeco sync
 
 ## Features
-- ✅ **Real-time Sync**: Configurable sync frequency (10 seconds to 1 hour)
-- ✅ **Smart Mapping**: Automatically maps ZKTeco employee codes to ERPNext employees
-- ✅ **Duplicate Prevention**: Prevents duplicate check-in records
-- ✅ **Test Connection**: Preview transactions before enabling sync
-- ✅ **Dynamic Scheduler**: Adjusts cron jobs based on sync frequency
-- ✅ **Comprehensive Logging**: Detailed error tracking and sync statistics
+
+- **Scheduled sync:** every 10 seconds to 1 hour, set in ZKTeco Config.
+- **Overlapping windows:** each run re-reads the last 2 minutes, so a punch on the
+  boundary between two runs is never missed.
+- **No duplicates:** the device's transaction id is stored in the check-in's Device ID
+  and checked before insert. Re-pulls and overlaps are safe.
+- **Retry when the device is down:** retries a failed fetch (3 times, 60 seconds apart
+  by default). If the device stays down, the sync cursor is not moved, so the next run
+  fetches the same window again and nothing is lost.
+- **Pagination:** fetches every page of the window, not only the first 100 punches.
+- **Backfill jobs:** at 00:00 it re-pulls all of yesterday, and at 14:00 it re-pulls today
+  so far. Only missing punches are added.
+- **Pull a date range by hand:** with optional filters for one employee or one shift type.
+- **IN / OUT detection:** uses the device's punch state. When the device sends no
+  direction (state 255), punches alternate IN, OUT, IN... through the day.
+- **Logging:** every request is written to **Integration Log**. Errors go to **Error Log**.
 
 ## Prerequisites
 
-### ZKTeco Device Requirements
-- ZKBio Time software installed and running
-- Device connected to network
-- API access enabled
-- Superuser credentials available
+- ZKBio Time software installed and running, with API access enabled
+- The device connected to the network
+- ZKBio Time superuser credentials
+- Employee records whose **Attendance Device ID** matches the device's `emp_code`
 
-### ERPNext Requirements
-- ERPNext v13+ or Frappe v13+
-- HR module enabled
-- Employee records with matching employee codes
+## Setup
 
-## Installation
+### 1. Check that the device can be reached
 
-### 1. Install the App
 ```bash
-# Navigate to your bench directory
-cd /path/to/your/bench
-
-# Get the app
-bench get-app https://github.com/your-username/zkteco_checkins_sync
-
-# Install on your site
-bench --site your-site.com install-app zkteco_checkins_sync
-
-# Migrate the database
-bench --site your-site.com migrate
-```
-
-### 2. Setup ZKTeco Device
-
-#### Configure ZKBio Time
-1. Open ZKBio Time software
-2. Go to **System Settings** → **Communication**
-3. Note down the **Server IP** and **Port** (usually port 80)
-4. Ensure API access is enabled
-5. Create or note superuser credentials
-
-#### Test Device Connectivity
-```bash
-# Test if device is accessible
 curl -X GET "http://[DEVICE_IP]:[PORT]/iclock/api/transactions/"
 ```
 
-## Configuration
+In ZKBio Time, **System Settings > Communication** shows the server IP and port
+(usually 80).
 
-### 1. Access ZKTeco Config
-1. Login to ERPNext
-2. Go to: **Setup** → **ZKTeco Checkin Sync** → **ZKTeco Config**
-3. Enable sync: Check **"Enable Sync"**
+### 2. ZKTeco Config
 
-### 2. Configure Connection Settings
+Open **ZKTeco Config** and fill in:
 
-#### ZKTeco Superuser Credentials
-- **Username**: Your ZKBio Time superuser username
-- **Password**: Your ZKBio Time superuser password
+- **ZKTeco Superuser Credentials:** username and password
+- **ZKTeco API Credentials:** server IP and port
+- **Sync Frequency:** 10 seconds to 1 hour
 
-#### ZKTeco API Credentials
-- **Server IP**: IP address of the ZKBio Time server (e.g., 192.168.1.100)
-- **Server Port**: Port number (usually 80)
+Then:
 
-### 3. Register API Token
-1. Fill in Server IP and Port
-2. Click **"Register API token"**
-3. Token will be automatically generated and saved
+1. Click **Register API token**. The token is generated and saved.
+2. Click **Test Connection** and check the preview of today's transactions.
+3. Tick **Enable Sync**.
 
-### 4. Test Connection
-1. Click **"Test Connection"** button
-2. Review the transaction preview
-3. Verify employee mappings
+Recommended frequency: 30 to 60 seconds for under 50 employees, 2 to 5 minutes for 50
+to 200, and 5 to 15 minutes for more.
 
-### 5. Configure Sync Settings
-- **Sync Frequency**: Choose from 10 seconds to 1 hour
-  - **10-30 seconds**: For real-time monitoring
-  - **5-15 minutes**: Recommended for most setups
-  - **30+ minutes**: For less frequent updates
+### 3. Retry settings
 
-## Employee Mapping
+Under **Retry Mechanism (Device Unavailability)**:
 
-### Automatic Mapping
-The system maps ZKTeco employees to ERPNext using **only one field**:
+- **Enable Retry on Failure** (on by default)
+- **Max Retry Attempts** (default 3)
+- **Retry Interval (seconds)** (default 60)
 
-- **Attendance Device ID** field in ERPNext must match `emp_code` from ZKTeco.
-  - This is a **standard core field** on the ERPNext Employee doctype (under "Attendance and Leave Details"). You do **not** need to create it as a Custom Field — it already exists on any standard ERPNext install with the HR module enabled.
+## Employee mapping
 
-Employee ID and User ID are **not** used for mapping, intentionally, and are not checked as fallbacks. If an incoming `emp_code` doesn't match any Employee's Attendance Device ID, the punch is not mapped (it's logged, and — in the multi-device build — routed to the Punch Review / Unmapped Device Users report).
+Each punch's `emp_code` is matched to an Employee in this order:
 
-### Setup Employee Mapping
+1. **Attendance Device ID**: the standard field on Employee, under *Attendance and
+   Leave Details*
+2. **Employee ID** (the Employee's name)
+3. **User ID**
 
-```
-ERPNext Employee → Attendance Device ID = ZKTeco emp_code
-Example: Attendance Device ID = "001" matches ZKTeco emp_code = "001"
-```
+The first match wins. A punch with no match is skipped and written to the Error Log as
+*ZKTeco Employee Mapping*.
 
-Every active employee who punches on a ZKTeco device **must** have Attendance Device ID populated with the exact value the device reports as `emp_code`, or their punches will not be mapped to an Employee Checkin.
+Fill in Attendance Device ID for every employee who uses the device, with exactly the
+value the device reports as `emp_code`.
 
-> ⚠️ Before enabling sync, audit your Employee list to confirm Attendance Device ID is filled in for every employee who uses the biometric device. An employee with a blank or mismatched Attendance Device ID will be silently unmapped under this configuration.
+## Pulling a date range
 
-The "Test Connection" preview (`test_connection()`) has been updated to match this same rule — it now checks Attendance Device ID only, so "Employee mappings (Found/Not Found)" in the preview accurately reflects what the real sync will do.
+Use this to backfill after an outage. Click **Pull Transactions in Range** in ZKTeco
+Config (under Test Connection). A dialog asks for:
 
-## Testing & Verification
+- **From Date** and **To Date** (default: yesterday and today)
+- **Employee** (optional): pull only this employee's punches
+- **Shift Type** (optional): pull only employees on this shift, matched by their latest
+  submitted Shift Assignment
 
-### 1. Test Connection
-```javascript
-// The test will show:
-✅ Connection status
-📊 Number of transactions found today
-👥 Employee mappings (Found/Not Found)
-🔍 Sample transaction data
-```
+Click **Pull**. The result shows how many punches were created, skipped as already
+present, and failed. Punches already synced are skipped, so it is safe to run again.
 
-### 2. Manual Sync
-1. Go to ZKTeco Config
-2. Click **Actions** → **Manual Sync**
-3. Check Employee Checkin list for new records
+## Other actions
 
-### 3. Monitor Sync Status
-1. Click **Actions** → **Sync Status**
-2. Review:
-   - Last sync time
-   - Recent check-ins count
-   - Configuration status
+- **Actions > Manual Sync:** runs the normal sync now.
+- **Actions > Sync Status:** last sync time and status, failed attempts, check-ins in the
+  last 24 hours, and whether the server and token are set.
 
-## Transaction Data Mapping
+## How a punch becomes a check-in
 
-### ZKTeco API Response Format
-```json
-{
-  "count": 8,
-  "data": [
-    {
-      "id": 2,
-      "emp_code": "001",
-      "first_name": "John",
-      "last_name": "Doe",
-      "punch_time": "2025-08-15 17:54:17",
-      "punch_state": "0",  // 0 = Check In, 1 = Check Out
-      "punch_state_display": "Check In",
-      "terminal_alias": "Main_Entrance"
-    }
-  ]
-}
-```
+| ZKTeco field | Employee Checkin field |
+|---|---|
+| `emp_code` | `employee` (see Employee mapping) |
+| `punch_time` | `time` |
+| `punch_state` / `punch_state_display` | `log_type` (IN / OUT) |
+| `terminal_alias` or `terminal_sn`, plus `(ZKTeco-<id>)` | `device_id` |
+| latest submitted Shift Assignment | `shift` |
 
-### ERPNext Employee Checkin Mapping
-```python
-ZKTeco Field           → ERPNext Field
-emp_code              → employee (via mapping)
-punch_time            → time
-punch_state ("0"/"1") → log_type ("IN"/"OUT")
-terminal_alias        → device_id
-id                    → device_id (appended for uniqueness)
-```
+## Scheduler
+
+The sync job is chosen from the sync frequency: every minute (at 60 seconds or less,
+throttled to the frequency you set), every 5, 10, 15 or 30 minutes, or hourly. The daily
+(00:00) and midday (14:00) backfill jobs run in every case. When the sync is disabled,
+an hourly fallback job is registered, and it stops at once because sync is off.
+
+The schedule is read from the hooks, which are cached. After changing the frequency or
+enabling sync, run `bench --site <site> clear-cache` and `bench restart`.
 
 ## Troubleshooting
 
-### Common Issues
+| Symptom | Check |
+|---|---|
+| Test Connection fails | Server IP and port, network and firewall, that ZKBio Time is running |
+| Token registration fails | Username and password, superuser rights, that the API can be reached |
+| Punches arrive but no check-ins are created | Attendance Device ID on the Employee; Error Log entries titled *ZKTeco Employee Mapping* |
+| Gaps after an outage | Integration Log for *ZKTeco Device Unavailable*; pull the date range by hand |
 
-#### 1. Connection Failed
-```
-❌ Symptoms: Test connection fails
-🔧 Solutions:
-- Verify Server IP and Port
-- Check network connectivity
-- Ensure ZKBio Time is running
-- Verify firewall settings
-```
+Logs are titled *ZKTeco Sync*, *ZKTeco Fetch Error*, *ZKTeco Device Unavailable*,
+*ZKTeco Daily Resync* and *ZKTeco Midday Resync*.
 
-#### 2. Token Registration Failed
-```
-❌ Symptoms: Cannot register API token
-🔧 Solutions:
-- Check username/password
-- Ensure superuser privileges
-- Verify API endpoint accessibility
-```
+For faster lookups on large sites:
 
-#### 3. Employees Not Found
-```
-❌ Symptoms: Transactions sync but employees not mapped
-🔧 Solutions:
-- Check Employee ID/User ID mapping
-- Verify emp_code format consistency
-- Review Employee master data
-```
-
-#### 4. Duplicate Check-ins
-```
-❌ Symptoms: Multiple records for same punch
-🔧 Solutions:
-- System automatically prevents duplicates
-- Check device_id uniqueness
-- Review time tolerance settings
-```
-
-### Error Logs
-Monitor error logs in:
-- **Error Log** doctype in ERPNext
-- System logs with title "ZKTeco"
-
-### Debug Mode
-```python
-# Enable detailed logging
-frappe.log_error("Debug message", "ZKTeco Debug")
-```
-
-## Advanced Configuration
-
-### Custom Scheduler Frequency
-```python
-# In hooks.py, modify get_scheduler_events()
-# Add custom frequency mappings
-```
-
-### Custom Employee Mapping
-```python
-# Override find_employee_by_code() function
-# Add custom mapping logic
-```
-
-### Field Customization
-```python
-# Modify create_employee_checkin() function
-# Map additional ZKTeco fields to custom fields
-```
-
-## Performance Optimization
-
-### Recommended Settings
-- **Small Office (< 50 employees)**: 30-60 seconds
-- **Medium Office (50-200 employees)**: 2-5 minutes  
-- **Large Office (200+ employees)**: 5-15 minutes
-
-### Database Optimization
 ```sql
--- Add indexes for better performance
-ALTER TABLE `tabEmployee Checkin` 
-ADD INDEX `idx_employee_time` (`employee`, `time`);
-
-ALTER TABLE `tabEmployee Checkin` 
-ADD INDEX `idx_device_time` (`device_id`, `time`);
+ALTER TABLE `tabEmployee Checkin` ADD INDEX `idx_employee_time` (`employee`, `time`);
+ALTER TABLE `tabEmployee Checkin` ADD INDEX `idx_device_time` (`device_id`, `time`);
 ```
 
-## Security Considerations
+After restoring a backup, register the API token again.
 
-### API Token Security
-- Tokens are stored encrypted in ERPNext
-- Regular token rotation recommended
-- Limit API access to specific IPs if possible
+---
 
-### Network Security
-- Use VPN for remote ZKTeco device access
-- Implement firewall rules
-- Regular security updates
+# Part 2: Attendance Reconciliation
 
-## Maintenance
+## The problem
 
-### Regular Tasks
-1. **Monitor sync status** - Weekly
-2. **Review error logs** - Daily
-3. **Verify employee mappings** - When adding new employees
-4. **Test connection** - After any network changes
+A biometric device stops syncing for a day or two. Auto attendance keeps running, finds
+no check-ins and marks everyone Absent. When the device syncs again, the missing
+check-ins arrive, but hrms cannot create attendance over the existing Absent. It ticks
+**Skip Auto Attendance** on those check-ins and never processes them again, so HR has to
+correct every record by hand.
 
-### Backup Considerations
-- Employee Checkin data is included in ERPNext backups
-- ZKTeco Config settings are preserved
-- API tokens need re-registration after restore
+This happens whenever **Last Sync of Checkin** moves past a day before the device's data
+for it has arrived. That is usually because **Automatically update Last Sync of
+Checkin** is on in the Shift Type.
 
-## Support & Troubleshooting
+## What it does
 
-### Log Files to Check
-1. **Error Log** doctype in ERPNext
-2. **ZKTeco Sync** error logs
-3. **ZKTeco Scheduler** logs
+Tick **HR Settings > Shift and Attendance > Reconcile Attendance with Late Check-ins**.
+Then, when a check-in is saved with a shift for the first time (a new check-in from the
+ZKTeco sync or any other source, or **Fetch Shift** on one that was saved off-shift, e.g.
+after a backdated Shift Assignment):
 
-### Performance Monitoring
-```python
-# Check sync statistics
-frappe.call('zkteco_checkins_sync.zkteco_checkin_sync.doctype.zkteco_config.zkteco_config.get_sync_status')
+1. if its shift has already been processed by auto attendance (the shift ended before
+   the Shift Type's *Last Sync of Checkin*), and
+2. that date has an **auto-marked** Absent for the employee,
+
+the Absent is cancelled, with a comment naming the check-in. Cancelling unlinks any
+check-ins the Absent had. The next auto attendance run (hourly, or **Mark Attendance**
+on the Shift Type) re-marks the day from all of that date's check-ins, using the
+standard hrms rules: Present, Half Day, Absent, late entry, early exit and overtime. No
+attendance logic is copied.
+
+Only auto-marked Absents are touched: no leave type, no attendance request, and either
+linked check-ins or the hrms "missing Employee Checkins" comment. An Absent entered by
+hand, a leave or an attendance request is never cancelled.
+
+Frappe HR's "Unlinked logs" popup, which it shows whenever an Attendance with check-ins
+is cancelled, is suppressed for these cancellations only; a manual run would otherwise
+stack one popup per day. Cancelling an Attendance by hand still shows it.
+
+If a cancellation fails, it is rolled back and written to the Error Log. The check-in is
+still saved, so the biometric sync is never blocked. Cancellation ignores the syncing
+user's permissions, so an API user that cannot cancel Attendance still triggers it.
+
+The setting is off by default; with it off, hrms behaves exactly as before.
+
+## When it runs
+
+- **Cancelling the Absent:** immediately, the moment the late check-in is saved.
+- **Re-marking the day:** on the next auto attendance run. hrms runs it **hourly** (the
+  `hourly_long` scheduler job), so the day is corrected within about an hour. Click
+  **Mark Attendance** on the Shift Type to do it at once. The bench scheduler must be
+  running for the hourly job.
+
+## Manual run
+
+Two buttons, both asking for a date range (default: the last 30 days):
+
+- **HR Settings > Shift and Attendance > Reconcile Late Check-ins**, under the checkbox:
+  every Shift Type with auto attendance enabled, or one Shift Type if you pick it.
+  Shifts whose auto attendance is not fully set up (no Process Attendance After or Last
+  Sync of Checkin) are skipped and listed.
+- **Shift Type > Reconcile Late Check-ins** (shown when Enable Auto Attendance is on):
+  that shift only.
+
+Both dialogs also take an optional **Employee**. It narrows the run to that employee, the
+same way the dates do: only their Absents are cancelled and only their skipped check-ins
+re-opened. Mark Attendance still runs for the whole shift, which only fills in
+attendance that is missing.
+
+For each shift, in one step it:
+
+1. cancels auto-marked Absents on days in the range that have check-ins not linked to
+   any attendance,
+2. re-opens check-ins that hrms skipped because of that Absent, and
+3. runs Mark Attendance for the shift, the same job the hourly scheduler runs, even when
+   nothing was cancelled, so the day is re-marked at once. The date range only limits
+   which Absents are cancelled; Mark Attendance itself covers the shift's usual window
+   (Process Attendance After to Last Sync of Checkin), as the scheduler does.
+
+This repairs days from **before** the setting was turned on, or from any time a
+cancellation failed. It works whether or not the setting is ticked. Check-ins someone
+skipped by hand stay skipped; only check-ins hrms itself skipped (it leaves a "Reason
+for skipping auto attendance" comment) are re-opened. It needs permission to cancel
+Attendance and to edit the Shift Types it covers.
+
+A typical recovery after an outage: **ZKTeco Config > Pull Transactions in Range** for
+the outage dates, then **HR Settings > Reconcile Late Check-ins** for the same dates.
+Both are dialogs that take a date range and an optional Employee.
+
+## Not covered
+
+- There is no check for payroll already processed. A day can change from Absent to
+  Present after the salary slip for that period was submitted.
+
+---
+
+## Upgrading from the separate apps
+
+The app name stays `zkteco_checkins_sync`, so the ZKTeco Config settings, token and sync
+history are kept.
+
+**Site has both `zkteco_checkins_sync` and `hrms_attendance_reconciliation`:**
+
+```bash
+# point apps/zkteco_checkins_sync at this repo, then:
+bench --site <site> migrate
+bench --site <site> uninstall-app hrms_attendance_reconciliation
+bench remove-app hrms_attendance_reconciliation
+bench restart
 ```
 
-### Contact Support
-For technical support or feature requests:
-- Email: osama.ahmed@deliverydevs.com
+The migrate moves the Attendance Reconciliation module over to `zkteco_checkins_sync`,
+so uninstalling the old app afterwards keeps the HR Settings fields and the ticked
+setting. Do the migrate first; uninstalling first deletes the fields. Between the two
+steps both apps are active, so the Reconcile Late Check-ins button shows twice. That is
+harmless.
 
-## Changelog
+**Site has only `hrms_attendance_reconciliation`:** uninstall it, install this app, then
+tick **Reconcile Attendance with Late Check-ins** in HR Settings again.
 
-### Version 0.0.1
-- Initial release
-- Basic sync functionality
-- Dynamic scheduler
-- Employee mapping
-- Error handling and logging
+**Site has only `zkteco_checkins_sync`:** update the app and run `bench --site <site> migrate`.
+
+## Tests
+
+The ZKTeco tests run with `bench --site <site> run-tests --app zkteco_checkins_sync`.
+
+The reconciliation tests, including one where a ZKTeco punch re-marks an Absent day,
+run against a live site that has a Company set up. Everything is rolled back.
+
+```bash
+cd <bench>/sites
+../env/bin/python ../apps/zkteco_checkins_sync/tests/test_reconcile.py <site>
+```
+
+## License
+
+MIT. Original ZKTeco sync by osama.ahmed@deliverydevs.com.
 
 <!-- portfolio:start -->
 ---

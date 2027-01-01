@@ -99,8 +99,98 @@ frappe.ui.form.on("ZKTeco Config", {
                 indicator: "red"
             });
         });
+    },
+
+    manual_pull_range(frm) {
+        open_pull_range_dialog(frm);
     }
 });
+
+function open_pull_range_dialog(frm) {
+    const dialog = new frappe.ui.Dialog({
+        title: __("Pull Transactions in Range"),
+        fields: [
+            {
+                fieldtype: "HTML",
+                options: `<p class="text-muted small">${__(
+                    "Pulls every punch in the date range from the device and creates the missing Employee Checkins. Punches already synced are skipped, so it is safe to run again."
+                )}</p>`,
+            },
+            {
+                fieldname: "from_date",
+                fieldtype: "Date",
+                label: __("From Date"),
+                reqd: 1,
+                default: frappe.datetime.add_days(frappe.datetime.get_today(), -1),
+            },
+            {
+                fieldname: "to_date",
+                fieldtype: "Date",
+                label: __("To Date"),
+                reqd: 1,
+                default: frappe.datetime.get_today(),
+            },
+            {
+                fieldname: "employee",
+                fieldtype: "Link",
+                options: "Employee",
+                label: __("Employee"),
+                description: __("Leave empty for every employee."),
+                get_query: () => ({ filters: { status: "Active" } }),
+            },
+            {
+                fieldname: "shift_type",
+                fieldtype: "Link",
+                options: "Shift Type",
+                label: __("Shift Type"),
+                description: __(
+                    "Leave empty for every shift. Matched by the employee's latest submitted Shift Assignment."
+                ),
+            },
+        ],
+        primary_action_label: __("Pull"),
+        primary_action(values) {
+            if (values.from_date > values.to_date) {
+                frappe.msgprint(__("From Date cannot be after To Date."));
+                return;
+            }
+            dialog.hide();
+            frappe.call({
+                method: "zkteco_checkins_sync.zkteco_checkin_sync.doctype.zkteco_config.zkteco_config.manual_pull_by_date_range",
+                args: values,
+                freeze: true,
+                freeze_message: __("Pulling transactions for date range..."),
+            }).then((r) => {
+                const result = r.message || {};
+                if (result.success) {
+                    frappe.msgprint({
+                        title: __("Pull Transactions in Range"),
+                        message: `✅ <strong>${__("Success!")}</strong><br>
+                                 📊 ${__("Processed")}: ${result.processed || 0}<br>
+                                 ⏭️ ${__("Skipped (Already Synced)")}: ${result.skipped || 0}<br>
+                                 ❌ ${__("Errors")}: ${result.errors || 0}<br>
+                                 📈 ${__("Total Transactions")}: ${result.total || 0}`,
+                        indicator: "green",
+                    });
+                    frm.reload_doc();
+                } else {
+                    frappe.msgprint({
+                        title: __("Pull Transactions in Range"),
+                        message: frappe.utils.escape_html(result.message || __("Unknown error")),
+                        indicator: "orange",
+                    });
+                }
+            }).catch((e) => {
+                frappe.msgprint({
+                    title: __("Pull Error"),
+                    message: `<pre style="white-space:pre-wrap; color: red;">${frappe.utils.escape_html(e.message || e)}</pre>`,
+                    indicator: "red",
+                });
+            });
+        },
+    });
+    dialog.show();
+}
 
 function show_transaction_preview(transactions, total_count) {
     let html = `<div style="margin-bottom: 15px;">
@@ -195,13 +285,25 @@ function show_sync_status(frm) {
         if (status.error) {
             html += `<div style="color: red;">❌ Error: ${status.error}</div>`;
         } else {
+            // Determine status indicator color
+            let statusColor = 'orange';
+            if (status.last_sync_status === 'Success') statusColor = 'green';
+            else if (status.last_sync_status === 'Failed') statusColor = 'red';
+            else if (status.last_sync_status === 'Retrying') statusColor = 'blue';
+            
             html += `<table class="table table-bordered">
                         <tr><td><strong>Sync Enabled:</strong></td><td>${status.enabled ? '✅ Yes' : '❌ No'}</td></tr>
                         <tr><td><strong>Sync Frequency:</strong></td><td>Every ${status.sync_frequency || 'N/A'} seconds</td></tr>
                         <tr><td><strong>Last Sync:</strong></td><td>${status.last_sync || 'Never'}</td></tr>
+                        <tr><td><strong>Last Sync Status:</strong></td><td><span style="color: ${statusColor === 'green' ? 'green' : statusColor === 'red' ? 'red' : statusColor === 'blue' ? 'blue' : 'orange'};">● ${status.last_sync_status || 'Never'}</span></td></tr>
+                        <tr><td><strong>Failed Attempts:</strong></td><td>${status.failed_attempts || 0}</td></tr>
                         <tr><td><strong>Recent Check-ins (24h):</strong></td><td>${status.recent_checkins_24h || 0}</td></tr>
                         <tr><td><strong>Server Configured:</strong></td><td>${status.server_configured ? '✅ Yes' : '❌ No'}</td></tr>
                         <tr><td><strong>Token Configured:</strong></td><td>${status.token_configured ? '✅ Yes' : '❌ No'}</td></tr>
+                        <tr style="background-color: #f0f0f0;"><td colspan="2"><strong>Retry Mechanism</strong></td></tr>
+                        <tr><td><strong>Retry on Failure:</strong></td><td>${status.retry_enabled ? '✅ Enabled' : '❌ Disabled'}</td></tr>
+                        <tr><td><strong>Max Retry Attempts:</strong></td><td>${status.max_retry_attempts || 'N/A'}</td></tr>
+                        <tr><td><strong>Retry Interval:</strong></td><td>${status.retry_interval || 'N/A'} seconds</td></tr>
                      </table>`;
         }
         
@@ -218,13 +320,15 @@ function show_sync_status(frm) {
 function show_sync_indicator(frm) {
     const sync_frequency = frm.doc.seconds;
     const token_configured = frm.doc.token ? true : false;
+    const retry_enabled = frm.doc.enable_retry_on_failure ? true : false;
     
     let indicator_color = 'red';
     let indicator_text = 'Sync Disabled';
     
     if (frm.doc.enable_sync && token_configured) {
         indicator_color = 'green';
-        indicator_text = `Sync Active (${sync_frequency}s)`;
+        let retryInfo = retry_enabled ? ` | Retry: ${frm.doc.max_retry_attempts}x` : '';
+        indicator_text = `Sync Active (${sync_frequency}s${retryInfo})`;
     } else if (frm.doc.enable_sync) {
         indicator_color = 'orange';
         indicator_text = 'Sync Enabled (Token Missing)';
