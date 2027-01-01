@@ -137,7 +137,9 @@ def suppress_unlinked_logs_message():
 
 
 @frappe.whitelist()
-def reconcile_shifts(from_date, to_date, shift_type=None, employee=None):
+def reconcile_shifts(
+	from_date: str, to_date: str, shift_type: str | None = None, employee: str | None = None
+):
 	"""Manual run: reconcile every processed date in the range that has an auto-marked
 	Absent and check-ins not linked to any attendance, then mark attendance for each shift
 	(always, like the Mark Attendance button, even when nothing was cancelled).

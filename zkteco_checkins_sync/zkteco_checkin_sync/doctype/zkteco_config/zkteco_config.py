@@ -650,7 +650,8 @@ def fetch_zkteco_transactions_with_retry(cfg, start_time, end_time):
     # Every attempt failed — report once and signal failure to the caller.
     frappe.db.set_single_value("ZKTeco Config", "last_sync_status", "Failed")
     frappe.db.set_single_value("ZKTeco Config", "failed_sync_attempts", max_retries)
-    frappe.db.commit()
+    # keep the Failed status even if the caller's transaction is rolled back
+    frappe.db.commit()  # nosemgrep
 
     error_msg = (
         f"ZKTeco device unavailable after {max_retries} attempt(s). "
@@ -832,7 +833,9 @@ def manual_sync():
 
 
 @frappe.whitelist()
-def manual_pull_by_date_range(from_date, to_date, employee=None, shift_type=None):
+def manual_pull_by_date_range(
+    from_date: str, to_date: str, employee: str | None = None, shift_type: str | None = None
+):
     """
     Manual pull transactions for a specific date range with pagination
     Useful for backfilling missed transactions when device was unavailable
