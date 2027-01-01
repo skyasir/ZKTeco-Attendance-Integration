@@ -161,13 +161,15 @@ present, and failed. Punches already synced are skipped, so it is safe to run ag
 
 ## Scheduler
 
-The sync job is chosen from the sync frequency: every minute (at 60 seconds or less,
-throttled to the frequency you set), every 5, 10, 15 or 30 minutes, or hourly. The daily
-(00:00) and midday (14:00) backfill jobs run in every case. When the sync is disabled,
-an hourly fallback job is registered, and it stops at once because sync is off.
+The sync job runs every minute and syncs whenever the **Sync Frequency** set in ZKTeco
+Config has passed since its last run. A frequency under a minute syncs every minute,
+the fastest the scheduler runs. Changing the frequency takes effect on the next
+minute; no restart is needed.
 
-The schedule is read from the hooks, which are cached. After changing the frequency or
-enabling sync, run `bench --site <site> clear-cache` and `bench restart`.
+Two backfill jobs also run every day: at 00:00 for all of yesterday, and at 14:00 for
+today so far.
+
+The bench scheduler must be enabled (`bench --site <site> enable-scheduler`).
 
 ## Troubleshooting
 
