@@ -46,7 +46,7 @@ Recorded on a demo site with made-up data.
 Works with Frappe / Frappe HR v15 and v16. Frappe HR (`hrms`) is required.
 
 ```bash
-bench get-app https://github.com/skyasir/ZKTeco-Attendance-Integration
+bench get-app https://github.com/skyasir/zkteco_attendance_sync
 bench --site <site> install-app zkteco_checkins_sync
 ```
 
@@ -330,7 +330,7 @@ cd <bench>/sites
 ---
 
 <p align="center">
-  <a href="https://yasirshaikh.in/?app=ZKTeco-Attendance-Integration">
+  <a href="https://yasirshaikh.in/?app=zkteco_attendance_sync">
     <picture>
       <source media="(prefers-color-scheme: dark)" srcset="https://yasirshaikh.in/files/yasir-logo-on-dark.svg">
       <img src="https://yasirshaikh.in/files/yasir-logo.svg" alt="Yasir Shaikh" height="64">
@@ -340,6 +340,6 @@ cd <bench>/sites
 
 <p align="center">
   Built by <a href="https://yasirshaikh.in/">Yasir Shaikh</a>, ERPNext consultant and Frappe developer.<br>
-  <a href="https://yasirshaikh.in/?app=ZKTeco-Attendance-Integration">See this app on my portfolio</a>
+  <a href="https://yasirshaikh.in/?app=zkteco_attendance_sync">See this app on my portfolio</a>
 </p>
 <!-- portfolio:end -->
