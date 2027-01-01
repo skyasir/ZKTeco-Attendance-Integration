@@ -326,10 +326,6 @@ cd <bench>/sites
 ../env/bin/python ../apps/zkteco_checkins_sync/tests/test_reconcile.py <site>
 ```
 
-## License
-
-MIT
-
 <!-- portfolio:start -->
 ---
 
