@@ -328,7 +328,7 @@ cd <bench>/sites
 
 ## License
 
-MIT. Original ZKTeco sync by osama.ahmed@deliverydevs.com.
+MIT
 
 <!-- portfolio:start -->
 ---
