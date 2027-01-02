@@ -119,7 +119,7 @@
    "label": "Test Connection"
   },
   {
-   "depends_on": "eval:doc.server_ip && doc.server_port && doc.token",
+   "depends_on": "eval:doc.server_ip && doc.server_port",
    "fieldname": "manual_pull_range",
    "fieldtype": "Button",
    "label": "Pull Transactions in Range",
@@ -199,7 +199,7 @@
  "index_web_pages_for_search": 1,
  "issingle": 1,
  "links": [],
- "modified": "2027-01-02 12:00:00.000000",
+ "modified": "2027-01-02 13:00:00.000000",
  "modified_by": "Administrator",
  "module": "ZKTeco Checkin Sync",
  "name": "ZKTeco Config",

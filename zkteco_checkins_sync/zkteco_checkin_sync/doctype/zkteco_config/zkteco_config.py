@@ -973,29 +973,29 @@ def manual_pull_by_date_range(
 
 def scheduled_sync():
     """
-    Scheduled sync function that respects the frequency setting
+    Runs every minute from the scheduler and syncs when the Sync Frequency set in
+    ZKTeco Config has passed since the last scheduled run. A frequency under a
+    minute syncs every minute, the fastest the scheduler runs.
     """
     try:
         cfg = frappe.get_single("ZKTeco Config")
         if not cfg.enable_sync:
             return
-            
-        # For frequent syncs (less than 60 seconds), check if we should actually run
+
         sync_seconds = int(cfg.seconds or 300)
-        if sync_seconds < 60:
-            last_run = frappe.cache().get_value("zkteco_last_sync_run")
-            current_time = now_datetime()
-            
-            if last_run:
-                time_diff = (current_time - get_datetime(last_run)).total_seconds()
-                if time_diff < sync_seconds:
-                    return  # Not yet time for next sync
-            
-            # Update last run time
-            frappe.cache().set_value("zkteco_last_sync_run", current_time)
-        
+        current_time = now_datetime()
+        last_run = frappe.cache().get_value("zkteco_last_sync_run")
+
+        # The scheduler fires a little after each minute starts, so allow some slack:
+        # a 5-minute frequency should not slip to every 6 minutes.
+        if last_run and sync_seconds > 60:
+            time_diff = (current_time - get_datetime(last_run)).total_seconds()
+            if time_diff < sync_seconds - 30:
+                return  # Not yet time for next sync
+
+        frappe.cache().set_value("zkteco_last_sync_run", current_time)
         sync_zkteco_transactions()
-        
+
     except Exception as e:
         error_msg = f"Scheduled ZKTeco sync failed: {str(e)}"
         frappe.log_error(error_msg, "ZKTeco Scheduled Sync Error")

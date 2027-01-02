@@ -172,110 +172,22 @@ fixtures = [
 	},
 ]
 
-# Scheduled Tasks - Dynamic ZKTeco Sync
+# Scheduled Tasks
 # ---------------
+# Hooks are loaded without a site, so the schedule cannot depend on ZKTeco Config.
+# scheduled_sync runs every minute and syncs only when the Sync Frequency set in
+# ZKTeco Config has passed since its last run. The daily (00:00) and midday (14:00)
+# jobs re-pull yesterday and today so far, adding only the punches that are missing.
 
-def get_scheduler_events():
-    """
-    Dynamic scheduler that adjusts based on ZKTeco Config settings
-    """
-    import frappe
-    
-    # Get sync settings
-    try:
-        cfg = frappe.get_single("ZKTeco Config")
-        if not cfg.enable_sync:
-            return {}
-        
-        sync_seconds = int(cfg.seconds or 300)  # Default 5 minutes
-        
-        # Map seconds to cron expressions
-        sync_schedule = {}
-        
-        if sync_seconds <= 60:
-            # For frequent syncs (every minute or less), use cron for every minute
-            sync_schedule = {
-                "cron": {
-                    "* * * * *": [
-                        "zkteco_checkins_sync.zkteco_checkin_sync.doctype.zkteco_config.zkteco_config.scheduled_sync"
-                    ]
-                }
-            }
-        elif sync_seconds <= 300:  # 5 minutes
-            sync_schedule = {
-                "cron": {
-                    "*/5 * * * *": [
-                        "zkteco_checkins_sync.zkteco_checkin_sync.doctype.zkteco_config.zkteco_config.sync_zkteco_transactions"
-                    ]
-                }
-            }
-        elif sync_seconds <= 600:  # 10 minutes
-            sync_schedule = {
-                "cron": {
-                    "*/10 * * * *": [
-                        "zkteco_checkins_sync.zkteco_checkin_sync.doctype.zkteco_config.zkteco_config.sync_zkteco_transactions"
-                    ]
-                }
-            }
-        elif sync_seconds <= 900:  # 15 minutes
-            sync_schedule = {
-                "cron": {
-                    "*/15 * * * *": [
-                        "zkteco_checkins_sync.zkteco_checkin_sync.doctype.zkteco_config.zkteco_config.sync_zkteco_transactions"
-                    ]
-                }
-            }
-        elif sync_seconds <= 1800:  # 30 minutes
-            sync_schedule = {
-                "cron": {
-                    "*/30 * * * *": [
-                        "zkteco_checkins_sync.zkteco_checkin_sync.doctype.zkteco_config.zkteco_config.sync_zkteco_transactions"
-                    ]
-                }
-            }
-        else:  # 1 hour or more
-            sync_schedule = {
-                "hourly": [
-                    "zkteco_checkins_sync.zkteco_checkin_sync.doctype.zkteco_config.zkteco_config.sync_zkteco_transactions"
-                ]
-            }
+_config = "zkteco_checkins_sync.zkteco_checkin_sync.doctype.zkteco_config.zkteco_config"
 
-        # Daily full re-pull at ~00:00 as a backfill safety net (dedups, so it
-        # only adds punches that are missing). Merge it into whichever schedule
-        # was chosen above without clobbering an existing "cron" block.
-        daily_resync = "zkteco_checkins_sync.zkteco_checkin_sync.doctype.zkteco_config.zkteco_config.daily_full_resync"
-        midday_resync = "zkteco_checkins_sync.zkteco_checkin_sync.doctype.zkteco_config.zkteco_config.midday_resync"
-        cron_block = sync_schedule.setdefault("cron", {})
-        cron_block.setdefault("0 0 * * *", []).append(daily_resync)
-        cron_block.setdefault("0 14 * * *", []).append(midday_resync)
-
-        return sync_schedule
-        
-    except Exception as e:
-        frappe.log_error(f"Error in ZKTeco dynamic scheduler: {str(e)}", "ZKTeco Scheduler Error")
-        return {}
-
-# Apply dynamic scheduler
-scheduler_events = get_scheduler_events()
-
-# Fallback static scheduler for basic functionality
-if not scheduler_events:
-    scheduler_events = {
-        "all": [
-            "zkteco_checkins_sync.zkteco_checkin_sync.doctype.zkteco_config.zkteco_config.cleanup_scheduler_check"
-        ],
-        "hourly": [
-            "zkteco_checkins_sync.zkteco_checkin_sync.doctype.zkteco_config.zkteco_config.sync_zkteco_transactions"
-        ],
-        "cron": {
-            "0 0 * * *": [
-                "zkteco_checkins_sync.zkteco_checkin_sync.doctype.zkteco_config.zkteco_config.daily_full_resync"
-            ],
-            "0 14 * * *": [
-                "zkteco_checkins_sync.zkteco_checkin_sync.doctype.zkteco_config.zkteco_config.midday_resync"
-            ]
-        }
-    }
+scheduler_events = {
+	"cron": {
+		"* * * * *": [f"{_config}.scheduled_sync"],
+		"0 0 * * *": [f"{_config}.daily_full_resync"],
+		"0 14 * * *": [f"{_config}.midday_resync"],
+	},
+}
 
 # Testing
 # -------
