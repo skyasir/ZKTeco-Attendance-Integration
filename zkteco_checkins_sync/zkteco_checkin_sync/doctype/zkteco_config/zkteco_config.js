@@ -102,6 +102,14 @@ frappe.ui.form.on("ZKTeco Config", {
     },
 
     manual_pull_range(frm) {
+        if (!frm.doc.token) {
+            frappe.msgprint({
+                title: __("Pull Transactions in Range"),
+                message: __("Register the API token first: click Register API token next to the server details."),
+                indicator: "orange",
+            });
+            return;
+        }
         open_pull_range_dialog(frm);
     }
 });

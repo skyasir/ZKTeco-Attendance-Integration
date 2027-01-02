@@ -133,7 +133,8 @@ value the device reports as `emp_code`.
 ## Pulling a date range
 
 Use this to backfill after an outage. Click **Pull Transactions in Range** in ZKTeco
-Config (under Test Connection). A dialog asks for:
+Config, in the ZKTeco Sync Setup section. The button appears once Server IP and Port are
+filled in, and works once the API token is registered. A dialog asks for:
 
 - **From Date** and **To Date** (default: yesterday and today)
 - **Employee** (optional): pull only this employee's punches
